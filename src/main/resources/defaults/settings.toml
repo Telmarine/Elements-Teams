@@ -1,0 +1,102 @@
+# Elements: Teams settings. Reload with /teams reload.
+# On/off switches are in features.toml.
+
+[teams]
+# Most members a team can have. A permission mod can give leaders more or less with the number node teams.size
+# (Elements: Nexus: /rank group perm <rank> teams.size=15).
+max_members = 10
+# Most allies a team can have.
+max_allies = 3
+
+[invites]
+# Seconds before an invite runs out.
+expire_seconds = 120
+
+[names]
+min_length = 3
+max_length = 16
+# Team names and tags containing any of these (any case) are refused.
+blocked_words = []
+
+[tag]
+# Team tag: letters and numbers only, up to this many characters.
+max_length = 4
+# Color new teams start with.
+default_color = "&b"
+# Colors players can pick (menu button cycles through them; /team color <code> takes any of them or &#RRGGBB).
+colors = ["&b", "&3", "&a", "&2", "&e", "&6", "&c", "&4", "&d", "&5", "&9", "&1", "&f", "&7"]
+
+[chat]
+# Team tag in front of names in chat when Elements: Nexus isn't installed. {tag} = colored tag.
+tag = "&8[{tag}&8] "
+# Team and ally chat when Elements: Nexus isn't installed (Nexus uses its own chat.toml [teams] lines).
+# {player} {team} {message}
+team_format = "&a[Team] &f{player}&7: &f{message}"
+ally_format = "&d[Ally] {team} &f{player}&7: &f{message}"
+
+[ranks]
+# The ranks every new team starts with. The leader can rename them, add more and change permissions later.
+# Permissions: invite, claim_for_team, kick, promote, manage_allies, set_tag, bank_deposit, bank_withdraw, set_home, use_home
+# The Leader rank always has every permission.
+leader.name = "Leader"
+officer.name = "Officer"
+officer.permissions = ["invite", "claim_for_team", "kick", "promote", "manage_allies", "set_tag", "bank_deposit", "bank_withdraw", "set_home", "use_home"]
+member.name = "Member"
+member.permissions = ["claim_for_team", "bank_deposit", "use_home"]
+
+[claims]
+# Elements: Claims team claims. Team claim allowance = chunks_per_member x members.
+# It never uses anyone's personal allowance.
+chunks_per_member = 100
+# Hard cap on a team's chunks. 0 = no cap.
+max_team_chunks = 0
+
+[bank]
+# Currency for team banks (an id like "elements_economy:digital"). Blank = the economy's main currency.
+currency = ""
+
+[home]
+# Team home and warps (switch them on in features.toml [home]).
+# Seconds to stand still before the teleport (0 = straight away). Moving or getting hurt cancels it.
+warmup_seconds = 3
+# Seconds before a player can use the team home or a warp again.
+cooldown_seconds = 60
+# Warps every team gets. Team levels can add more.
+warps = 1
+# Dimensions where the home and warps can't be set, e.g. ["minecraft:the_end"].
+blocked_dimensions = []
+
+[score]
+# Team score (switch it on in features.toml [score]).
+# Points for killing a player who isn't a teammate or ally.
+player_kill = 10
+# Points lost when a member dies.
+death = 5
+# true = points are only lost when another team's player (or a player with no team) did the killing.
+death_by_player_only = true
+# Points for killing hostile mobs. 0 = none.
+hostile_kill = 0
+# Killing the same player again within this many minutes gives no points.
+same_victim_minutes = 10
+# Teams per page in /team top.
+top_page_size = 10
+
+[levels]
+# Team levels (switch them on in features.toml [levels]).
+# What levels go by: "score" or "bank" (the team bank balance, in the bank's smallest unit).
+by = "score"
+# One line per level, level 1 first. need = score or bank balance to reach it,
+# members = extra member slots, warps = extra warps (on top of [teams] max_members and [home] warps).
+levels = [
+    { need = 0, members = 0, warps = 0 },
+    { need = 500, members = 1, warps = 1 },
+    { need = 2000, members = 2, warps = 2 },
+    { need = 6000, members = 3, warps = 3 },
+    { need = 15000, members = 5, warps = 4 },
+]
+
+[storage]
+# Seconds between saves of teams.json when something changed (also saved on shutdown).
+save_seconds = 60
+# Copies of teams.json kept in world/elements_teams/backups/ (one per server start).
+backups = 10
