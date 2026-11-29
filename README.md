@@ -18,7 +18,7 @@ Teams for NeoForge 1.21.1 servers. Players create a team, invite friends, set up
 - **Import:** `/teams import ftb|opac|argonauts` brings teams over from FTB Teams, Open Parties and Claims or Argonauts: names, members, ranks, allies, color, and the guild headquarters as the team home. Remove the other mod first; its saved files stay in the world folder and are read from there. It shows what it found first, then `confirm` brings them in. Players already in a team are left alone.
 - **Menu:** `/team` opens a chest menu for members, ranks, allies, settings, the bank, home and warps, and the team level. Players without a team can create one, accept invites or join open teams from it.
 
-Teams never uses vanilla scoreboard teams.
+Teams never uses vanilla scoreboard teams. It takes over the `/team` command; vanilla's `/team` (scoreboard teams) moves to `/teams scoreboard` with the same subcommands, OP 2 as before. Datapacks or command blocks that use `/team` need the new name.
 
 ## Hooks
 
@@ -57,6 +57,7 @@ If FTB Teams, Open Parties and Claims or Argonauts is installed, Teams stays ina
 | `/teams import <ftb\|opac\|argonauts> [confirm]` | `teams.admin` | OP 2 |
 | `/teams admin disband\|rename\|setleader\|info <team>` | `teams.admin` | OP 2 |
 | `/teams reload` | `teams.reload` | OP 2 |
+| `/teams scoreboard ...` (vanilla `/team`) | OP 2 | OP 2 |
 
 What a player can do inside their team is decided by their team rank, not by permission nodes.
 

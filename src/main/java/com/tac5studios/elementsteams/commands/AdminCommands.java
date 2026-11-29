@@ -90,6 +90,12 @@ public final class AdminCommands {
                             .then(Commands.literal("confirm")
                                     .executes(c -> Importer.run(c.getSource(), StringArgumentType.getString(c, "mod"), true)))));
         }
+
+        // Vanilla /team, moved here so Teams can use /team (OP 2, same as before)
+        if (TeamCommands.vanillaTeam != null) {
+            root.then(Commands.literal("scoreboard").requires(s -> s.hasPermission(2)).redirect(TeamCommands.vanillaTeam));
+        }
+
         e.getDispatcher().register(root);
     }
 

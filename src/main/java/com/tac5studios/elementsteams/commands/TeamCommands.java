@@ -6,6 +6,8 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.brigadier.tree.RootCommandNode;
 import com.tac5studios.elementsteams.ElementsTeams;
 import com.tac5studios.elementsteams.bank.Bank;
 import com.tac5studios.elementsteams.chat.TeamChat;
@@ -28,12 +30,15 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** /team, /tc and /ac. */
@@ -53,13 +58,39 @@ public final class TeamCommands {
         return SharedSuggestionProvider.suggest(names, b);
     };
 
-    @SubscribeEvent
+    /** Vanilla's /team, moved to /teams scoreboard by {@link #takeOverTeam}. */
+    static CommandNode<CommandSourceStack> vanillaTeam;
+
+    /** Runs before {@link AdminCommands}, which adds /teams scoreboard. */
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRegister(RegisterCommandsEvent e) {
+        vanillaTeam = null;
         if (!Features.on(Features.TEAMS)) return;
+        takeOverTeam(e.getDispatcher().getRoot());
         register(e.getDispatcher());
         if (Features.on(Features.CHAT)) {
             chat(e.getDispatcher(), "tc", TeamChat.TEAM);
             chat(e.getDispatcher(), "ac", TeamChat.ALLY);
+        }
+    }
+
+    /**
+     * Vanilla /team needs OP 2, and a second /team registered on top of it keeps that requirement,
+     * so players couldn't use Teams' /team at all. Vanilla's node is taken out here and kept for
+     * /teams scoreboard (OP 2).
+     */
+    private static void takeOverTeam(RootCommandNode<CommandSourceStack> root) {
+        CommandNode<CommandSourceStack> node = root.getChild("team");
+        if (node == null) return;
+        try {
+            for (String name : new String[] {"children", "literals"}) {
+                Field f = CommandNode.class.getDeclaredField(name);
+                f.setAccessible(true);
+                ((Map<?, ?>) f.get(root)).remove("team");
+            }
+            vanillaTeam = node;
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            ElementsTeams.LOGGER.error("[Teams] Couldn't replace vanilla /team, only OPs can use /team", ex);
         }
     }
 
