@@ -10,6 +10,11 @@ import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import com.tac5studios.elementsteams.ElementsTeams;
 import com.tac5studios.elementsteams.bank.Bank;
+import com.tac5studios.elementsteams.buffs.TeamBuffs;
+import com.tac5studios.elementsteams.chest.TeamChest;
+import com.tac5studios.elementsteams.glow.TeamGlow;
+import com.tac5studios.elementsteams.ping.TeamPing;
+import com.tac5studios.elementsteams.progress.Leaderboard;
 import com.tac5studios.elementsteams.chat.TeamChat;
 import com.tac5studios.elementsteams.config.Features;
 import com.tac5studios.elementsteams.config.Settings;
@@ -304,6 +309,114 @@ public final class TeamCommands {
             }
         }
 
+        if (TeamChest.on()) {
+            root.then(Commands.literal("chest").executes(c -> done(c, TeamChest.open(c.getSource().getPlayerOrException()))));
+        }
+        if (TeamGlow.on()) {
+            root.then(Commands.literal("glow").executes(c -> {
+                ServerPlayer p = c.getSource().getPlayerOrException();
+                Msg.send(p, TeamGlow.toggle(p.getUUID()) ? "glow.on" : "glow.off");
+                return 1;
+            }));
+        }
+        if (TeamPing.on()) {
+            root.then(Commands.literal("ping")
+                    .executes(c -> done(c, TeamPing.ping(c.getSource().getPlayerOrException(), null)))
+                    .then(Commands.argument("note", StringArgumentType.greedyString())
+                            .executes(c -> done(c, TeamPing.ping(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "note"))))));
+        }
+        if (Features.on(Features.MOTD)) {
+            root.then(Commands.literal("motd")
+                    .executes(c -> {
+                        ServerPlayer p = c.getSource().getPlayerOrException();
+                        Team t = TeamStore.of(p.getUUID());
+                        if (t == null) return fail(c, "error.not_in_team");
+                        if (t.motd.isEmpty()) Msg.send(p, "motd.none");
+                        else TeamService.showMotd(p, t);
+                        return 1;
+                    })
+                    .then(Commands.literal("clear").executes(c -> done(c, TeamService.setMotd(c.getSource().getPlayerOrException().getUUID(), ""))))
+                    .then(Commands.argument("text", StringArgumentType.greedyString())
+                            .executes(c -> done(c, TeamService.setMotd(c.getSource().getPlayerOrException().getUUID(), StringArgumentType.getString(c, "text"))))));
+        }
+        if (Features.on(Features.MEMBER_NOTES)) {
+            root.then(Commands.literal("note").then(Commands.argument("player", StringArgumentType.word()).suggests(MEMBERS)
+                    .executes(c -> {
+                        ServerPlayer p = c.getSource().getPlayerOrException();
+                        Team t = TeamStore.of(p.getUUID());
+                        if (t == null) return fail(c, "error.not_in_team");
+                        if (!t.can(p.getUUID(), TeamPerm.MEMBER_NOTES)) return fail(c, "error.no_rank_permission");
+                        UUID target = member(p, StringArgumentType.getString(c, "player"));
+                        if (target == null) return fail(c, "error.not_member");
+                        String note = t.members.get(target).note;
+                        Msg.send(p, note.isEmpty() ? "note.none" : "note.show", "player", TeamService.nameOf(target), "note", note);
+                        return 1;
+                    })
+                    .then(Commands.literal("clear").executes(c -> note(c, "")))
+                    .then(Commands.argument("text", StringArgumentType.greedyString()).executes(c -> note(c, StringArgumentType.getString(c, "text"))))));
+        }
+        if (TeamService.requestsOn()) {
+            root.then(Commands.literal("request").then(Commands.argument("team", StringArgumentType.word()).suggests(TEAMS).executes(c -> {
+                ServerPlayer p = c.getSource().getPlayerOrException();
+                Team t = TeamStore.byName(StringArgumentType.getString(c, "team"));
+                if (t == null) return fail(c, "error.no_such_team");
+                boolean wasOpen = t.open && Features.on(Features.OPEN_JOIN);
+                String err = TeamService.request(p, t);
+                if (err != null) return fail(c, err);
+                if (!wasOpen) Msg.send(p, "request.sent", "team", t.name);
+                return 1;
+            })));
+            SuggestionProvider<CommandSourceStack> requesters = (c, b) -> {
+                ServerPlayer p = c.getSource().getPlayer();
+                Team t = p == null ? null : TeamStore.of(p.getUUID());
+                List<String> names = new ArrayList<>();
+                if (t != null) for (UUID u : TeamService.requests(t)) names.add(TeamService.nameOf(u));
+                return SharedSuggestionProvider.suggest(names, b);
+            };
+            root.then(Commands.literal("requests")
+                    .executes(c -> {
+                        ServerPlayer p = c.getSource().getPlayerOrException();
+                        Team t = TeamStore.of(p.getUUID());
+                        if (t == null) return fail(c, "error.not_in_team");
+                        if (!t.can(p.getUUID(), TeamPerm.INVITE)) return fail(c, "error.no_rank_permission");
+                        List<UUID> list = TeamService.requests(t);
+                        Msg.send(p, "request.list_header", "count", list.size());
+                        for (UUID u : list) {
+                            String name = TeamService.nameOf(u);
+                            p.sendSystemMessage(Msg.text("request.list_line", "player", name).append(" ")
+                                    .append(Msg.button("request.accept_button", "request.accept_hover", "/team requests accept " + name, "player", name)).append(" ")
+                                    .append(Msg.button("request.deny_button", "request.deny_hover", "/team requests deny " + name, "player", name)));
+                        }
+                        return 1;
+                    })
+                    .then(Commands.literal("accept").then(Commands.argument("player", StringArgumentType.word()).suggests(requesters)
+                            .executes(c -> answer(c, true))))
+                    .then(Commands.literal("deny").then(Commands.argument("player", StringArgumentType.word()).suggests(requesters)
+                            .executes(c -> answer(c, false)))));
+            root.then(Commands.literal("block").then(Commands.argument("player", StringArgumentType.word())
+                    .suggests((c, b) -> SharedSuggestionProvider.suggest(c.getSource().getOnlinePlayerNames(), b))
+                    .executes(c -> block(c, true))));
+            root.then(Commands.literal("unblock").then(Commands.argument("player", StringArgumentType.word())
+                    .suggests((c, b) -> {
+                        ServerPlayer p = c.getSource().getPlayer();
+                        Team t = p == null ? null : TeamStore.of(p.getUUID());
+                        List<String> names = new ArrayList<>();
+                        if (t != null) for (UUID u : t.blocked) names.add(TeamService.nameOf(u));
+                        return SharedSuggestionProvider.suggest(names, b);
+                    })
+                    .executes(c -> block(c, false))));
+            root.then(Commands.literal("blocklist").executes(c -> {
+                ServerPlayer p = c.getSource().getPlayerOrException();
+                Team t = TeamStore.of(p.getUUID());
+                if (t == null) return fail(c, "error.not_in_team");
+                if (!t.can(p.getUUID(), TeamPerm.BLOCKLIST)) return fail(c, "error.no_rank_permission");
+                List<String> names = new ArrayList<>();
+                for (UUID u : t.blocked) names.add(TeamService.nameOf(u));
+                Msg.send(p, "block.list", "count", names.size(), "players", names.isEmpty() ? "-" : String.join(", ", names));
+                return 1;
+            }));
+        }
+
         if (Score.on() || Levels.on()) {
             root.then(Commands.literal("level")
                     .executes(c -> {
@@ -320,10 +433,16 @@ public final class TeamCommands {
                         return 1;
                     })));
         }
-        if (Score.on() && Features.on(Features.SCORE_TOP)) {
+        if (Leaderboard.on()) {
             root.then(Commands.literal("top").requires(s -> Perm.has(s, Perm.TOP))
-                    .executes(c -> top(c.getSource(), 1))
-                    .then(Commands.argument("page", IntegerArgumentType.integer(1)).executes(c -> top(c.getSource(), IntegerArgumentType.getInteger(c, "page")))));
+                    .executes(c -> top(c, Leaderboard.defaultStat(), 1))
+                    .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                            .executes(c -> top(c, Leaderboard.defaultStat(), IntegerArgumentType.getInteger(c, "page"))))
+                    .then(Commands.argument("stat", StringArgumentType.word())
+                            .suggests((c, b) -> SharedSuggestionProvider.suggest(Leaderboard.ids(), b))
+                            .executes(c -> top(c, Leaderboard.Stat.byId(StringArgumentType.getString(c, "stat")), 1))
+                            .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                                    .executes(c -> top(c, Leaderboard.Stat.byId(StringArgumentType.getString(c, "stat")), IntegerArgumentType.getInteger(c, "page"))))));
         }
 
         d.register(root);
@@ -343,27 +462,51 @@ public final class TeamCommands {
             int l = Levels.of(t);
             Msg.send(s, "level.level", "level", l, "max", Levels.max());
             long next = Levels.nextNeed(t);
-            String have = Levels.byBank() ? Bank.format(java.math.BigInteger.valueOf(Levels.progress(t))) : String.valueOf(Levels.progress(t));
             if (next < 0) Msg.send(s, "level.top_level");
-            else Msg.send(s, Levels.byBank() ? "level.next_bank" : "level.next_score", "have", have,
-                    "need", Levels.byBank() ? Bank.format(java.math.BigInteger.valueOf(next)) : String.valueOf(next), "level", l + 1);
+            else Msg.send(s, "level.next_score", "have", t.score, "need", next, "level", l + 1);
             Msg.send(s, "level.perks", "members", TeamService.maxMembers(t), "warps", TeamHomes.maxWarps(t));
         }
+        List<String> buffs = TeamBuffs.active(t);
+        if (!buffs.isEmpty()) Msg.send(s, "level.buffs", "buffs", String.join(", ", buffs));
     }
 
-    private static int top(CommandSourceStack s, int page) {
-        List<Team> all = Score.top();
+    private static int top(CommandContext<CommandSourceStack> c, Leaderboard.Stat stat, int page) {
+        if (stat == null || !stat.shown()) return fail(c, "error.unknown_stat");
+        CommandSourceStack s = c.getSource();
+        List<Team> all = Leaderboard.top(stat);
         int size = Settings.topPageSize();
         int pages = Math.max(1, (all.size() + size - 1) / size);
         page = Math.min(page, pages);
-        Msg.send(s, "level.top_header", "page", page, "pages", pages);
+        Msg.send(s, "level.top_header", "stat", Msg.raw("stat." + stat.id), "page", page, "pages", pages);
         for (int i = (page - 1) * size; i < Math.min(all.size(), page * size); i++) {
             Team t = all.get(i);
-            Msg.send(s, "level.top_line", "pos", i + 1, "tag", t.coloredTag(), "team", t.name, "score", t.score,
-                    "level", Levels.on() ? Levels.of(t) : 1);
+            Msg.send(s, "level.top_line", "pos", i + 1, "tag", t.coloredTag(), "team", t.name, "value", Leaderboard.shown(t, stat),
+                    "stat", Msg.raw("stat." + stat.id), "level", Levels.of(t));
         }
         if (all.isEmpty()) Msg.send(s, "level.top_empty");
         return 1;
+    }
+
+    private static int note(CommandContext<CommandSourceStack> c, String text) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        UUID target = member(p, StringArgumentType.getString(c, "player"));
+        if (target == null) return fail(c, "error.not_member");
+        String err = TeamService.setNote(p.getUUID(), target, text);
+        if (err != null) return fail(c, err);
+        Msg.send(p, text.isEmpty() ? "note.cleared" : "note.set", "player", TeamService.nameOf(target));
+        return 1;
+    }
+
+    private static int answer(CommandContext<CommandSourceStack> c, boolean accept) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        UUID target = TeamService.idOf(StringArgumentType.getString(c, "player"));
+        if (target == null) return fail(c, "error.no_request");
+        return done(c, TeamService.answerRequest(p.getUUID(), target, accept));
+    }
+
+    private static int block(CommandContext<CommandSourceStack> c, boolean block) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        return done(c, TeamService.block(p.getUUID(), TeamService.idOf(StringArgumentType.getString(c, "player")), block));
     }
 
     private static void chat(CommandDispatcher<CommandSourceStack> d, String cmd, String channel) {
@@ -463,6 +606,7 @@ public final class TeamCommands {
         Msg.send(s, "info.join", "mode", Msg.raw(t.open ? "team.open" : "team.invite_only"));
         if (Levels.on()) Msg.send(s, "info.level", "level", Levels.of(t));
         if (Score.on()) Msg.send(s, "info.score", "score", t.score);
+        Msg.send(s, "info.stats", "kills", t.kills, "deaths", t.deaths, "mob_kills", t.mobKills, "boss_kills", t.bossKills);
     }
 
     static int fail(CommandContext<CommandSourceStack> c, String key) {

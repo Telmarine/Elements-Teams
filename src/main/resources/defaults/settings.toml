@@ -36,13 +36,15 @@ ally_format = "&d[Ally] {team} &f{player}&7: &f{message}"
 
 [ranks]
 # The ranks every new team starts with. The leader can rename them, add more and change permissions later.
-# Permissions: invite, claim_for_team, kick, promote, manage_allies, set_tag, bank_deposit, bank_withdraw, set_home, use_home
+# Permissions: invite, claim_for_team, kick, promote, manage_allies, set_tag, bank_deposit, bank_withdraw, set_home, use_home,
+# use_chest, set_motd, member_notes, blocklist
 # The Leader rank always has every permission.
+# Teams made before use_chest, set_motd, member_notes and blocklist existed get them on their Officer and Member ranks from these lists once.
 leader.name = "Leader"
 officer.name = "Officer"
-officer.permissions = ["invite", "claim_for_team", "kick", "promote", "manage_allies", "set_tag", "bank_deposit", "bank_withdraw", "set_home", "use_home"]
+officer.permissions = ["invite", "claim_for_team", "kick", "promote", "manage_allies", "set_tag", "bank_deposit", "bank_withdraw", "set_home", "use_home", "use_chest", "set_motd", "member_notes", "blocklist"]
 member.name = "Member"
-member.permissions = ["claim_for_team", "bank_deposit", "use_home"]
+member.permissions = ["claim_for_team", "bank_deposit", "use_home", "use_chest"]
 
 [claims]
 # Elements: Claims team claims. Team claim allowance = chunks_per_member x members.
@@ -67,25 +69,28 @@ warps = 1
 blocked_dimensions = []
 
 [score]
-# Team score (switch it on in features.toml [score]).
+# Team score, PvP only (switch it on in features.toml [score]).
 # Points for killing a player who isn't a teammate or ally.
 player_kill = 10
 # Points lost when a member dies.
 death = 5
 # true = points are only lost when another team's player (or a player with no team) did the killing.
 death_by_player_only = true
-# Points for killing hostile mobs. 0 = none.
-hostile_kill = 0
-# Killing the same player again within this many minutes gives no points.
+# Killing the same player again within this many minutes gives no points (or kills on the leaderboard).
 same_victim_minutes = 10
-# Teams per page in /team top.
-top_page_size = 10
+
+[leaderboard]
+# /team top (switch it in features.toml [leaderboard]).
+# Teams per page.
+page_size = 10
+# Mobs with at least this much max health count as boss kills instead of mob kills.
+boss_health = 100
+# Mobs that always count as boss kills.
+bosses = ["minecraft:ender_dragon", "minecraft:wither", "minecraft:warden", "minecraft:elder_guardian"]
 
 [levels]
-# Team levels (switch them on in features.toml [levels]).
-# What levels go by: "score" or "bank" (the team bank balance, in the bank's smallest unit).
-by = "score"
-# One line per level, level 1 first. need = score or bank balance to reach it,
+# Team levels (switch them on in features.toml [levels]). Levels go by team score.
+# One line per level, level 1 first. need = score to reach it,
 # members = extra member slots, warps = extra warps (on top of [teams] max_members and [home] warps).
 levels = [
     { need = 0, members = 0, warps = 0 },
@@ -94,6 +99,69 @@ levels = [
     { need = 6000, members = 3, warps = 3 },
     { need = 15000, members = 5, warps = 4 },
 ]
+
+[chest]
+# Rows in the team chest (1-6). The chest always keeps 54 slots: lowering this hides the extra rows until it's raised again.
+rows = 3
+
+[glow]
+# Teammates further away than this (blocks) don't glow.
+range = 64
+
+[motd]
+# Longest message of the day.
+max_length = 120
+# Longest member note.
+note_max_length = 100
+
+[requests]
+# Hours before a join request runs out.
+expire_hours = 48
+# Most players one team can block.
+max_blocked = 50
+
+[ping]
+# How far /team ping reaches when you look at a block (otherwise it pings where you stand).
+range = 128
+# Seconds between pings from one player.
+cooldown_seconds = 5
+# Seconds the beam stays up.
+beam_seconds = 10
+# Beam particle (a plain particle id).
+particle = "minecraft:end_rod"
+# Allies see pings too.
+allies = false
+
+[discord]
+# Discord webhook (switch it on in features.toml [discord]). Make one in the channel's settings: Integrations, Webhooks,
+# then Copy Webhook URL. It looks like https://discord.com/api/webhooks/<id>/<token>; put the two parts here.
+webhook_id = ""
+webhook_token = ""
+# Name the posts show. Blank = the webhook's own name.
+username = ""
+# Events to post. The text for each is in messages.toml [discord].
+events = ["created", "disbanded", "auto_disbanded", "allied", "unallied", "level_up"]
+# Also available: "joined", "left"
+
+[buffs]
+# Team buffs (switch them on in features.toml [buffs]). Effects members get once their team reaches the level.
+# With levels off every team counts as level 1. amplifier 0 = level I, 1 = level II.
+buffs = [
+    { level = 2, effect = "minecraft:luck", amplifier = 0 },
+    { level = 3, effect = "minecraft:haste", amplifier = 0 },
+    { level = 4, effect = "minecraft:speed", amplifier = 0 },
+    { level = 5, effect = "minecraft:resistance", amplifier = 0 },
+]
+# Buffs only apply while this many teammates are within radius blocks. 0 = always.
+nearby_teammates = 0
+radius = 32
+
+[auto_disband]
+# Auto-disband (switch it on in features.toml [auto_disband]).
+# Teams whose members have all been offline this many days are disbanded.
+days = 30
+# Team names that are never auto-disbanded.
+exempt = []
 
 [storage]
 # Seconds between saves of teams.json when something changed (also saved on shutdown).

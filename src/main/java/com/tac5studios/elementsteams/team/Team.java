@@ -31,10 +31,20 @@ public final class Team {
     public Spot home;
     /** Team warps by name. */
     public Map<String, Spot> warps = new LinkedHashMap<>();
-    /** Team score (kills, deaths, staff changes). */
+    /** Team score (PvP kills, deaths, staff changes). */
     public long score;
     /** The level the team last reached (used to tell the team when it goes up). */
     public int teamLevel = 1;
+    /** Message of the day shown to members when they join ("" = none). */
+    public String motd = "";
+    /** Players who asked to join -> when they asked (ms). */
+    public Map<UUID, Long> requests = new LinkedHashMap<>();
+    /** Players who can't ask to join, join or be invited. */
+    public Set<UUID> blocked = new LinkedHashSet<>();
+    /** Leaderboard stats. */
+    public long kills, deaths, mobKills, bossKills;
+    /** Data version: 2 = rank permissions added in the gap update have been handed out. */
+    public int dataVersion;
 
     public UUID leader() {
         for (Map.Entry<UUID, Member> e : members.entrySet()) if (TeamRank.LEADER.equals(e.getValue().rank)) return e.getKey();

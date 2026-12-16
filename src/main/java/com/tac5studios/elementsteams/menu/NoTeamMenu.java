@@ -56,6 +56,10 @@ final class NoTeamMenu extends Menu {
                         (p, c) -> join(p, t)));
             }
         }
+        if (Features.on(Features.TEAM_LIST)) {
+            set(31, Button.of(Icons.named(Items.COMPASS, Msg.menu("menu.browse"), List.of(Msg.menu("menu.browse_lore", "count", TeamStore.all().size()))),
+                    (p, c) -> new TeamListMenu().open(p)));
+        }
         for (int r = 0; r < rows(); r++) fillRow(r);
     }
 

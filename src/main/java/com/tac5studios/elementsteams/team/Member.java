@@ -5,6 +5,10 @@ public final class Member {
 
     public String rank;
     public long joined;
+    /** Last time the player was online (ms); 0 = not seen since this was added. */
+    public long lastSeen;
+    /** Note about this member, kept by ranks with the member_notes permission ("" = none). */
+    public String note = "";
 
     public Member() {}
 

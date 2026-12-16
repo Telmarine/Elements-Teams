@@ -1,19 +1,17 @@
 package com.tac5studios.elementsteams.progress;
 
 import com.electronwill.nightconfig.core.Config;
-import com.tac5studios.elementsteams.bank.Bank;
 import com.tac5studios.elementsteams.config.Features;
 import com.tac5studios.elementsteams.config.Settings;
 import com.tac5studios.elementsteams.team.Team;
 import com.tac5studios.elementsteams.team.TeamService;
 import com.tac5studios.elementsteams.team.TeamStore;
 
-import java.math.BigInteger;
 import java.util.List;
 
 /**
- * Team levels from settings.toml [levels]: each level needs a score (or bank balance) and gives extra
- * member slots and warps. Level 1 is the first entry.
+ * Team levels from settings.toml [levels]: each level needs a score and gives extra member slots and warps.
+ * Level 1 is the first entry.
  */
 public final class Levels {
 
@@ -24,10 +22,6 @@ public final class Levels {
 
     public static boolean on() {
         return Features.on(Features.TEAMS, Features.LEVELS);
-    }
-
-    public static boolean byBank() {
-        return "bank".equals(Settings.levelsBy());
     }
 
     public static Level row(int number) {
@@ -46,22 +40,12 @@ public final class Levels {
         return v instanceof Number n ? Math.max(0, n.longValue()) : 0;
     }
 
-    /** What the team has toward levels: its score, or its bank balance. */
-    public static long progress(Team t) {
-        if (byBank()) {
-            BigInteger b = Bank.balance(t);
-            return b.bitLength() > 62 ? Long.MAX_VALUE : b.longValue();
-        }
-        return t.score;
-    }
-
     /** The level the team is at now. */
     public static int of(Team t) {
         if (!on()) return 1;
-        long have = progress(t);
         int level = 1;
         List<Config> table = Settings.levels();
-        for (int i = 0; i < table.size(); i++) if (have >= num(table.get(i), "need")) level = i + 1;
+        for (int i = 0; i < table.size(); i++) if (t.score >= num(table.get(i), "need")) level = i + 1;
         return level;
     }
 
@@ -87,13 +71,10 @@ public final class Levels {
             boolean up = now > t.teamLevel;
             t.teamLevel = now;
             TeamStore.markDirty();
-            if (up) TeamService.tell(t, "level.up", "level", now, "members", TeamService.maxMembers(t), "warps", com.tac5studios.elementsteams.home.TeamHomes.maxWarps(t));
+            if (up) {
+                TeamService.tell(t, "level.up", "level", now, "members", TeamService.maxMembers(t), "warps", com.tac5studios.elementsteams.home.TeamHomes.maxWarps(t));
+                com.tac5studios.elementsteams.discord.Webhook.post("level_up", "team", t.name, "level", now);
+            }
         }
-    }
-
-    /** Bank levels change when money moves outside Teams too, so they're re-checked every minute. */
-    public static void checkAll() {
-        if (!on() || !byBank()) return;
-        for (Team t : TeamStore.all()) check(t);
     }
 }

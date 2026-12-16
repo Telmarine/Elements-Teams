@@ -3,6 +3,7 @@ package com.tac5studios.elementsteams.menu;
 import com.mojang.authlib.GameProfile;
 import com.tac5studios.elementsteams.bank.Bank;
 import com.tac5studios.elementsteams.chat.TeamChat;
+import com.tac5studios.elementsteams.chest.TeamChest;
 import com.tac5studios.elementsteams.config.Features;
 import com.tac5studios.elementsteams.home.TeamHomes;
 import com.tac5studios.elementsteams.progress.Levels;
@@ -60,11 +61,16 @@ public final class TeamMenu extends Menu {
         UUID me = viewer.getUUID();
         boolean leader = me.equals(t.leader());
 
-        set(4, Button.display(Icons.named(Items.WHITE_BANNER, Msg.menu("menu.info_name", "tag", t.coloredTag(), "team", t.name), List.of(
+        List<Component> info = new java.util.ArrayList<>(List.of(
                 Msg.menu("menu.info_leader", "player", t.leader() == null ? "-" : TeamService.nameOf(t.leader())),
                 Msg.menu("menu.info_members", "count", t.members.size(), "max", TeamService.maxMembers(t)),
                 Msg.menu("menu.info_rank", "rank", t.rankName(me)),
-                Msg.menu("menu.info_join", "mode", Msg.raw(t.open ? "team.open" : "team.invite_only"))))));
+                Msg.menu("menu.info_join", "mode", Msg.raw(t.open ? "team.open" : "team.invite_only"))));
+        if (Features.on(Features.MOTD) && !t.motd.isEmpty()) {
+            info.add(Msg.menu("menu.info_motd"));
+            info.add(Msg.menu("menu.info_motd_line").append(com.tac5studios.elementsteams.util.Text.color(t.motd)));
+        }
+        set(4, Button.display(Icons.named(Items.WHITE_BANNER, Msg.menu("menu.info_name", "tag", t.coloredTag(), "team", t.name), info)));
 
         set(10, Button.of(head(me, Msg.menu("menu.members"), List.of(Msg.menu("menu.members_lore"))),
                 (p, c) -> new MembersMenu(teamId).open(p)));
@@ -81,12 +87,19 @@ public final class TeamMenu extends Menu {
                 (p, c) -> new SettingsMenu(teamId).open(p)));
 
         if (Bank.available()) {
-            set(20, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu("menu.bank"), List.of(Msg.menu("menu.bank_lore", "balance", Bank.format(Bank.balance(t))))),
+            set(19, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu("menu.bank"), List.of(Msg.menu("menu.bank_lore", "balance", Bank.format(Bank.balance(t))))),
                     (p, c) -> new BankMenu(teamId).open(p)));
+        }
+        if (TeamChest.on() && t.can(me, TeamPerm.USE_CHEST)) {
+            set(21, Button.of(Icons.named(Items.CHEST, Msg.menu("menu.chest"), List.of(Msg.menu("menu.chest_lore"))),
+                    (p, c) -> {
+                        String err = TeamChest.open(p);
+                        if (err != null) Msg.send(p, err);
+                    }));
         }
         if (Features.on(Features.CHAT) && Features.on(Features.CHAT_TOGGLE) && TeamChat.channelOn(TeamChat.TEAM)) {
             String ch = TeamChat.channel(me);
-            set(22, Button.of(Icons.named(Items.PAPER, Msg.menu("menu.chat"), List.of(Msg.menu("menu.chat_lore", "channel",
+            set(23, Button.of(Icons.named(Items.PAPER, Msg.menu("menu.chat"), List.of(Msg.menu("menu.chat_lore", "channel",
                             Msg.raw(ch.isEmpty() ? "chat.public" : "chat." + ch)))),
                     (p, c) -> {
                         TeamChat.toggle(p.getUUID(), TeamChat.TEAM);
@@ -95,7 +108,7 @@ public final class TeamMenu extends Menu {
                         refresh();
                     }));
         }
-        set(24, Button.of(Icons.named(Items.OAK_DOOR, Msg.menu("menu.leave"), List.of(Msg.menu(leader ? "menu.leave_lore_leader" : "menu.leave_lore"))),
+        set(25, Button.of(Icons.named(Items.OAK_DOOR, Msg.menu("menu.leave"), List.of(Msg.menu(leader ? "menu.leave_lore_leader" : "menu.leave_lore"))),
                 (p, c) -> ConfirmMenu.ask(p, Icons.named(Items.OAK_DOOR, Msg.menu("menu.leave")), List.of(Msg.menu("menu.leave_confirm", "team", t.name)),
                         q -> {
                             String err = TeamService.leave(q.getUUID());
@@ -113,9 +126,10 @@ public final class TeamMenu extends Menu {
             if (Score.on()) lore.add(Msg.menu("menu.score_lore", "score", t.score));
             if (Levels.on()) {
                 long next = Levels.nextNeed(t);
-                if (next >= 0) lore.add(Msg.menu("menu.level_next", "have", Levels.byBank() ? Bank.format(java.math.BigInteger.valueOf(Levels.progress(t))) : String.valueOf(Levels.progress(t)),
-                        "need", Levels.byBank() ? Bank.format(java.math.BigInteger.valueOf(next)) : String.valueOf(next)));
+                if (next >= 0) lore.add(Msg.menu("menu.level_next", "have", t.score, "need", next));
             }
+            List<String> buffs = com.tac5studios.elementsteams.buffs.TeamBuffs.active(t);
+            if (!buffs.isEmpty()) lore.add(Msg.menu("menu.level_buffs", "buffs", String.join(", ", buffs)));
             set(33, Button.display(Icons.named(Items.EXPERIENCE_BOTTLE, Msg.menu("menu.level"), lore)));
         }
         if (leader) {

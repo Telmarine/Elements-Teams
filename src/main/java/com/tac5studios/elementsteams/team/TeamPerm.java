@@ -13,7 +13,11 @@ public enum TeamPerm {
     BANK_DEPOSIT("bank_deposit", "Use Team Bank", "Put money in the team bank."),
     BANK_WITHDRAW("bank_withdraw", "Withdraw Team Bank", "Take money out of the team bank."),
     SET_HOME("set_home", "Set Team Home", "Set the team home and add or remove team warps."),
-    USE_HOME("use_home", "Use Team Home", "Teleport to the team home and team warps.");
+    USE_HOME("use_home", "Use Team Home", "Teleport to the team home and team warps."),
+    USE_CHEST("use_chest", "Use Team Chest", "Open the team chest."),
+    SET_MOTD("set_motd", "Set Message of the Day", "Change the message members see when they join."),
+    MEMBER_NOTES("member_notes", "Member Notes", "Read and write notes on members."),
+    BLOCKLIST("blocklist", "Blocklist", "Block players from asking to join, and unblock them.");
 
     private final String id, label, description;
 
@@ -40,6 +44,10 @@ public enum TeamPerm {
         return switch (this) {
             case SET_HOME, USE_HOME -> com.tac5studios.elementsteams.config.Features.on(com.tac5studios.elementsteams.config.Features.HOME);
             case BANK_DEPOSIT, BANK_WITHDRAW -> com.tac5studios.elementsteams.config.Features.on(com.tac5studios.elementsteams.config.Features.BANK);
+            case USE_CHEST -> com.tac5studios.elementsteams.config.Features.on(com.tac5studios.elementsteams.config.Features.CHEST);
+            case SET_MOTD -> com.tac5studios.elementsteams.config.Features.on(com.tac5studios.elementsteams.config.Features.MOTD);
+            case MEMBER_NOTES -> com.tac5studios.elementsteams.config.Features.on(com.tac5studios.elementsteams.config.Features.MEMBER_NOTES);
+            case BLOCKLIST -> com.tac5studios.elementsteams.config.Features.on(com.tac5studios.elementsteams.config.Features.REQUESTS);
             default -> true;
         };
     }

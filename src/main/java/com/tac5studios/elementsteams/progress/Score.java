@@ -5,7 +5,9 @@ import com.tac5studios.elementsteams.config.Features;
 import com.tac5studios.elementsteams.config.Settings;
 import com.tac5studios.elementsteams.team.Team;
 import com.tac5studios.elementsteams.team.TeamStore;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -13,16 +15,14 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * Team score: points for killing players of other teams (and hostile mobs if set), points lost on death.
+ * Team score (PvP only): points for killing players outside your team and allies, points lost on death.
  * Killing the same player again within same_victim_minutes gives nothing, so kills can't be farmed.
+ * Also counts the leaderboard stats (kills, deaths, mob kills, boss kills), whether score is on or not.
  */
 @EventBusSubscriber(modid = ElementsTeams.MOD_ID, value = Dist.DEDICATED_SERVER)
 @SuppressWarnings("unused") // handlers are called by the event bus
@@ -41,7 +41,7 @@ public final class Score {
     @SubscribeEvent
     @SuppressWarnings("resource") // the level belongs to the server
     public static void onDeath(LivingDeathEvent e) {
-        if (!on() || e.getEntity().level().isClientSide()) return;
+        if (!Features.on(Features.TEAMS) || e.getEntity().level().isClientSide()) return;
         ServerPlayer killer = e.getSource().getEntity() instanceof ServerPlayer p ? p : null;
         Team kt = killer == null ? null : TeamStore.of(killer.getUUID());
 
@@ -49,11 +49,29 @@ public final class Score {
             if (killer == victim) killer = null;
             Team vt = TeamStore.of(victim.getUUID());
             boolean pvp = killer != null && (vt == null || kt == null || (kt != vt && !kt.allies.contains(vt.id)));
+            if (vt != null) {
+                vt.deaths++;
+                TeamStore.markDirty();
+            }
+            boolean fresh = pvp && kt != null && fresh(killer.getUUID(), victim.getUUID());
+            if (fresh) {
+                kt.kills++;
+                TeamStore.markDirty();
+            }
+            if (!on()) return;
             if (vt != null && (pvp || (!Settings.deathByPlayerOnly() && killer == null))) add(vt, -Settings.deathPoints());
-            if (pvp && kt != null && fresh(killer.getUUID(), victim.getUUID())) add(kt, Settings.playerKillPoints());
+            if (fresh) add(kt, Settings.playerKillPoints());
         } else if (kt != null && e.getEntity() instanceof Enemy) {
-            add(kt, Settings.hostileKillPoints());
+            if (boss(e.getEntity())) kt.bossKills++;
+            else kt.mobKills++;
+            TeamStore.markDirty();
         }
+    }
+
+    /** Boss kills stat: mobs on the bosses list, or with at least boss_health max health. */
+    private static boolean boss(LivingEntity mob) {
+        String id = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString();
+        return Settings.bossMobs().contains(id) || mob.getMaxHealth() >= Settings.bossHealth();
     }
 
     private static boolean fresh(UUID killer, UUID victim) {
@@ -80,18 +98,10 @@ public final class Score {
         Levels.check(t);
     }
 
-    /** Teams from highest score down. */
-    public static List<Team> top() {
-        List<Team> out = new ArrayList<>(TeamStore.all());
-        out.sort(Comparator.<Team>comparingLong(t -> t.score).reversed().thenComparing(t -> t.name.toLowerCase(java.util.Locale.ROOT)));
-        return out;
-    }
-
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post e) {
         if (++timer < 1200) return;
         timer = 0;
-        Levels.checkAll();
         long cut = System.currentTimeMillis() - Settings.sameVictimMinutes() * 60_000L;
         LAST_KILL.values().forEach(m -> m.values().removeIf(t -> t < cut));
         LAST_KILL.values().removeIf(Map::isEmpty);

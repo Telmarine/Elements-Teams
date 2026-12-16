@@ -113,6 +113,11 @@ public final class TeamStore {
                         if (t.allies == null) t.allies = new java.util.LinkedHashSet<>();
                         if (t.allyRequests == null) t.allyRequests = new java.util.LinkedHashSet<>();
                         if (t.teamLevel < 1) t.teamLevel = 1;
+                        if (t.motd == null) t.motd = "";
+                        if (t.requests == null) t.requests = new java.util.LinkedHashMap<>();
+                        if (t.blocked == null) t.blocked = new java.util.LinkedHashSet<>();
+                        for (Member m : t.members.values()) if (m.note == null) m.note = "";
+                        upgrade(t);
                         TEAMS.put(t.id, t);
                     }
                 }
@@ -126,6 +131,21 @@ public final class TeamStore {
         }
         reindex();
         ElementsTeams.LOGGER.info("[Teams] Loaded {} teams.", TEAMS.size());
+    }
+
+    /** Teams saved before the gap update: give their default ranks the new permissions from settings.toml. */
+    private static void upgrade(Team t) {
+        if (t.dataVersion >= 2) return;
+        for (TeamRank r : t.ranks) {
+            if (r.isLeader()) continue;
+            if (!"officer".equals(r.id) && !"member".equals(r.id)) continue;
+            for (String p : Settings.rankPerms(r.id)) {
+                TeamPerm perm = TeamPerm.byId(p);
+                if (perm == TeamPerm.USE_CHEST || perm == TeamPerm.SET_MOTD || perm == TeamPerm.MEMBER_NOTES || perm == TeamPerm.BLOCKLIST) r.perms.add(perm.id());
+            }
+        }
+        t.dataVersion = 2;
+        dirty = true;
     }
 
     private static void backup(Path f) {

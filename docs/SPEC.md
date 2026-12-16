@@ -22,13 +22,13 @@ Guiding rules:
 - Join modes: invite only (default) or open (anyone can `/team join`).
 
 ## 2. Rank permissions (decided — per rank, set by the leader)
-Invite · Claim for Team (when Claims is installed) · Kick (lower ranks only) · Promote / Demote (lower ranks only) · Manage Allies · Set Tag / Color · Use Team Bank (deposit) · Withdraw Team Bank · Set Team Home (when on) · Use Team Home (when on).
+Invite · Claim for Team (when Claims is installed) · Kick (lower ranks only) · Promote / Demote (lower ranks only) · Manage Allies · Set Tag / Color · Use Team Bank (deposit) · Withdraw Team Bank · Set Team Home (when on) · Use Team Home (when on) · Use Team Chest · Set Message of the Day · Member Notes · Blocklist.
 Leader is fixed at the top and has every permission.
 
 ## 3. Optional features (decided — switches, off by default)
 - **Team home / warps / teleport** — `/team home`, `/team sethome`, `/team warp`. Off by default (servers that limit travel leave it off).
-- **Levels** — team level raises the member cap and warp count; level-up by score or by bank balance (owner's choice).
-- **Score** — points for kills, lost on death; `/team top` leaderboard; admin command to add/remove score for other plugins/datapacks.
+- **Levels** — team level raises the member cap and warp count; level-up by score.
+- **Score** — PvP points for kills, lost on death; `/team top` leaderboard; admin command to add/remove score for other plugins/datapacks.
 - **Team bank** — needs an economy (see 5.4).
 
 ## 4. Tag display (decided)
@@ -119,12 +119,28 @@ All hooks by reflection or a public API — nothing required at runtime.
   - Bank holds less than the total: the whole balance is split evenly between the members.
   - Payouts logged to the console and the team record.
 
-## 9. Build phases
+## 9. Gap update (decided)
+Filled after comparing Teams with other team mods and plugins. Every feature has its own switch in `features.toml`.
+- **Team chest** (on): one 54-slot chest per team, rows shown set by `[chest] rows`. Rank permission `use_chest`. On disband the contents go to the leader (inventory, overflow dropped); an offline leader gets them on next join. Saved in `world/elements_teams/chests/<team>.json`.
+- **Team glow** (on): members see teammates glowing, nobody else does. The glow bit is added to entity data packets on the way to each member; the server's data never changes. White outline (no scoreboard teams). `/team glow` per player. Allies optional (`[glow] allies`, off).
+- **Message of the day** (on): `/team motd`, rank permission `set_motd`, shown on join and in the menu.
+- **Member notes** (on): `/team note`, rank permission `member_notes`, shown on member heads for ranks that have it.
+- **Join requests + team list + blocklist** (on): `/team request <team>` for invite-only teams; ranks with `invite` accept or deny (chat buttons, `/team requests`, menu). Requests expire after `[requests] expire_hours`. Players without a team browse every team in the menu. `/team block` (rank permission `blocklist`) stops a player from asking, joining or being invited.
+- **Leaderboard** (on): `/team top [stat] [page]` by score, kills, deaths, K/D, mob kills, boss kills, members, level, bank. Stats are counted whether score is on or not. Boss kills = `[leaderboard] bosses` or mobs with at least `boss_health` max health.
+- **Location ping** (on): `/team ping [note]` pings the block the player looks at (`[ping] range`), else where they stand. Chat line with distance, sound, particle beam only the team sees.
+- **Score is PvP only.** Levels go by score only (bank-based levels removed).
+- **Discord webhook** (off): team events to a Discord webhook; event list and texts configurable. Never pings anyone.
+  - CurseForge's Code and File Safety Policy (changed 15 Dec 2026) requires every network address to be written in the mod's code, never loaded from an outside file. So the base `https://discord.com/api/webhooks/` is in the code and `settings.toml [discord]` holds only `webhook_id` (digits) and `webhook_token` (letters, digits, `-`, `_`). Anything else is refused with a console warning and nothing is sent.
+- **Team buffs** (off): potion effects by team level from `[buffs] buffs`; optional nearby-teammates requirement.
+- **Auto-disband** (off): teams with every member offline for `[auto_disband] days` are disbanded; exempt list.
+- **Team quests** (on when installed): hooks into Odyssey Quests (mod id `heracles`) through its team provider API, so members share quest progress. FTB Quests can't be used: it needs FTB Teams, which the overlap guard treats as another team mod.
+
+## 10. Build phases
 1. Core: teams, ranks, invites, chat, friendly fire, menu, storage, commands, MCF, overlap guard, reload.
 2. TeamsAPI + Nexus `{team}` + Claims team trust.
 3. Cartography teammates + Vault team bank.
 4. Optional features: home/warps, levels, score.
 5. Importers.
 
-## 10. References
+## 11. References
 Ideas only, no code copied: BetterTeams (MIT), Argonauts (MIT), Party System (MIT), Parties. FTB Teams is All Rights Reserved — nothing taken from it.

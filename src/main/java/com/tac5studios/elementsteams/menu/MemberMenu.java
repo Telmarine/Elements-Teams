@@ -10,6 +10,7 @@ import com.tac5studios.elementsteams.ui.Button;
 import com.tac5studios.elementsteams.ui.ConfirmMenu;
 import com.tac5studios.elementsteams.ui.Icons;
 import com.tac5studios.elementsteams.ui.Menu;
+import com.tac5studios.elementsteams.ui.TextInput;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
@@ -43,8 +44,32 @@ final class MemberMenu extends Menu {
         Team t = team();
         if (t == null || viewer == null || !t.members.containsKey(member)) return;
         UUID me = viewer.getUUID();
+        boolean lower = t.level(member) > t.level(me);
         set(4, Button.display(TeamMenu.head(member, Msg.menu("menu.member_name", "player", TeamService.nameOf(member)),
                 List.of(Msg.menu("menu.member_rank", "rank", t.rankName(member))))));
+        if (Features.on(Features.MEMBER_NOTES) && t.can(me, TeamPerm.MEMBER_NOTES)) {
+            String note = t.members.get(member).note;
+            set(16, Button.of(Icons.named(Items.WRITABLE_BOOK, Msg.menu("menu.note"), List.of(
+                            Msg.menu(note.isEmpty() ? "menu.note_empty" : "menu.note_text", "note", note), Msg.menu("menu.click_change"), Msg.menu("menu.right_remove"))),
+                    (p, c) -> {
+                        if (c.isRight()) {
+                            String err = TeamService.setNote(me, member, "");
+                            if (err != null) Msg.send(p, err);
+                            refresh();
+                            return;
+                        }
+                        TextInput.ask(p, Msg.menu("menu.note_prompt"), note, (q, text) -> {
+                            String err = TeamService.setNote(me, member, text);
+                            if (err != null) Msg.send(q, err);
+                            open(q);
+                        }, this::open);
+                    }));
+        }
+        if (!lower) {
+            set(18, Button.of(Icons.named(Items.ARROW, Msg.menu("menu.back")), (p, c) -> new MembersMenu(teamId).open(p)));
+            for (int r = 0; r < rows(); r++) fillRow(r);
+            return;
+        }
         if (t.can(me, TeamPerm.PROMOTE)) {
             set(10, Button.of(Icons.named(Items.LIME_DYE, Msg.menu("menu.promote")), (p, c) -> act(p, TeamService.promote(me, member, true))));
             set(11, Button.of(Icons.named(Items.ORANGE_DYE, Msg.menu("menu.demote")), (p, c) -> act(p, TeamService.promote(me, member, false))));

@@ -2,6 +2,7 @@ package com.tac5studios.elementsteams.menu;
 
 import com.tac5studios.elementsteams.config.Features;
 import com.tac5studios.elementsteams.config.Settings;
+import com.tac5studios.elementsteams.glow.TeamGlow;
 import com.tac5studios.elementsteams.messages.Msg;
 import com.tac5studios.elementsteams.team.Team;
 import com.tac5studios.elementsteams.team.TeamPerm;
@@ -98,6 +99,32 @@ final class SettingsMenu extends Menu {
                             refresh();
                         }));
             }
+        }
+        if (TeamGlow.on()) {
+            boolean glow = TeamGlow.isOn(viewer.getUUID());
+            set(21, Button.of(Icons.named(glow ? Items.GLOWSTONE_DUST : Items.GUNPOWDER, Msg.menu(glow ? "menu.glow_on" : "menu.glow_off"),
+                            List.of(Msg.menu("menu.glow_lore"), Msg.menu("menu.click_toggle"))),
+                    (p, c) -> {
+                        Msg.send(p, TeamGlow.toggle(p.getUUID()) ? "glow.on" : "glow.off");
+                        refresh();
+                    }));
+        }
+        if (Features.on(Features.MOTD) && t.can(viewer.getUUID(), TeamPerm.SET_MOTD)) {
+            set(23, Button.of(Icons.named(Items.OAK_SIGN, Msg.menu("menu.motd"), List.of(
+                            Msg.menu(t.motd.isEmpty() ? "menu.motd_empty" : "menu.motd_text", "text", t.motd), Msg.menu("menu.click_change"), Msg.menu("menu.right_remove"))),
+                    (p, c) -> {
+                        if (c.isRight()) {
+                            String err = TeamService.setMotd(p.getUUID(), "");
+                            if (err != null) Msg.send(p, err);
+                            refresh();
+                            return;
+                        }
+                        TextInput.ask(p, Msg.menu("menu.motd_prompt"), t.motd, (q, text) -> {
+                            String err = TeamService.setMotd(q.getUUID(), text);
+                            if (err != null) Msg.send(q, err);
+                            open(q);
+                        }, this::open);
+                    }));
         }
         set(18, Button.of(Icons.named(Items.ARROW, Msg.menu("menu.back")), (p, c) -> TeamMenu.show(p)));
         for (int row = 0; row < rows(); row++) fillRow(row);

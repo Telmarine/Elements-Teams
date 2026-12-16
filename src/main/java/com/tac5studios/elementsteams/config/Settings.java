@@ -134,28 +134,129 @@ public final class Settings {
         return FILE.bool("score.death_by_player_only", true);
     }
 
-    public static int hostileKillPoints() {
-        return Math.max(0, FILE.num("score.hostile_kill", 0));
-    }
-
     public static int sameVictimMinutes() {
         return Math.max(0, FILE.num("score.same_victim_minutes", 10));
     }
 
+    // ---------- leaderboard ----------
+
     public static int topPageSize() {
-        return Math.max(1, FILE.num("score.top_page_size", 10));
+        return Math.max(1, FILE.num("leaderboard.page_size", FILE.num("score.top_page_size", 10)));
+    }
+
+    /** Mobs with at least this much max health count as bosses for the boss kills stat. */
+    public static int bossHealth() {
+        return Math.max(1, FILE.num("leaderboard.boss_health", 100));
+    }
+
+    /** Mob ids that always count as bosses. */
+    public static List<String> bossMobs() {
+        return FILE.strings("leaderboard.bosses");
     }
 
     // ---------- levels ----------
 
-    /** "score" or "bank". */
-    public static String levelsBy() {
-        return FILE.str("levels.by", "score").toLowerCase(Locale.ROOT);
-    }
-
     /** The level table, level 1 first. */
     public static List<com.electronwill.nightconfig.core.Config> levels() {
         return FILE.tables("levels.levels");
+    }
+
+    // ---------- chest ----------
+
+    public static int chestRows() {
+        return Math.max(1, Math.min(6, FILE.num("chest.rows", 3)));
+    }
+
+    // ---------- glow ----------
+
+    public static int glowRange() {
+        return Math.max(8, FILE.num("glow.range", 64));
+    }
+
+    // ---------- motd / notes ----------
+
+    public static int motdMax() {
+        return Math.max(1, FILE.num("motd.max_length", 120));
+    }
+
+    public static int noteMax() {
+        return Math.max(1, FILE.num("motd.note_max_length", 100));
+    }
+
+    // ---------- requests ----------
+
+    public static int requestHours() {
+        return Math.max(1, FILE.num("requests.expire_hours", 48));
+    }
+
+    public static int maxBlocked() {
+        return Math.max(1, FILE.num("requests.max_blocked", 50));
+    }
+
+    // ---------- ping ----------
+
+    public static int pingRange() {
+        return Math.max(4, FILE.num("ping.range", 128));
+    }
+
+    public static int pingCooldown() {
+        return Math.max(0, FILE.num("ping.cooldown_seconds", 5));
+    }
+
+    public static int pingSeconds() {
+        return Math.max(1, FILE.num("ping.beam_seconds", 10));
+    }
+
+    public static String pingParticle() {
+        return FILE.str("ping.particle", "minecraft:end_rod");
+    }
+
+    public static boolean pingAllies() {
+        return FILE.bool("ping.allies", false);
+    }
+
+    // ---------- discord ----------
+
+    public static String webhookId() {
+        return FILE.str("discord.webhook_id", "").trim();
+    }
+
+    public static String webhookToken() {
+        return FILE.str("discord.webhook_token", "").trim();
+    }
+
+    public static String webhookName() {
+        return FILE.str("discord.username", "");
+    }
+
+    public static List<String> webhookEvents() {
+        return FILE.strings("discord.events");
+    }
+
+    // ---------- buffs ----------
+
+    /** The buff table: { level = n, effect = "minecraft:haste", amplifier = 0 }. */
+    public static List<com.electronwill.nightconfig.core.Config> buffs() {
+        return FILE.tables("buffs.buffs");
+    }
+
+    /** Teammates (besides the player) that must be within buffs.radius for buffs to apply. 0 = always. */
+    public static int buffNearby() {
+        return Math.max(0, FILE.num("buffs.nearby_teammates", 0));
+    }
+
+    public static int buffRadius() {
+        return Math.max(1, FILE.num("buffs.radius", 32));
+    }
+
+    // ---------- auto-disband ----------
+
+    public static int disbandDays() {
+        return Math.max(1, FILE.num("auto_disband.days", 30));
+    }
+
+    public static List<String> disbandExempt() {
+        return FILE.strings("auto_disband.exempt");
     }
 
     public static String rankName(String id, String def) {

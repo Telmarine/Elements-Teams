@@ -7,6 +7,7 @@ import com.tac5studios.elementsteams.chat.TagDisplay;
 import com.tac5studios.elementsteams.chat.TeamChat;
 import com.tac5studios.elementsteams.config.Features;
 import com.tac5studios.elementsteams.config.Settings;
+import com.tac5studios.elementsteams.discord.Webhook;
 import com.tac5studios.elementsteams.messages.Msg;
 import com.tac5studios.elementsteams.perms.Perm;
 import net.minecraft.network.chat.Component;
@@ -92,10 +93,14 @@ public final class TeamService {
         t.ranks.add(new TeamRank("officer", Settings.rankName("officer", "Officer"), new LinkedHashSet<>(Settings.rankPerms("officer"))));
         t.ranks.add(new TeamRank("member", Settings.rankName("member", "Member"), new LinkedHashSet<>(Settings.rankPerms("member"))));
         t.members.put(player.getUUID(), new Member(TeamRank.LEADER, System.currentTimeMillis()));
+        t.members.get(player.getUUID()).lastSeen = System.currentTimeMillis();
+        t.dataVersion = 2;
         TeamStore.put(t);
         INVITES.remove(player.getUUID());
+        clearRequests(player.getUUID());
         TagDisplay.refresh(player.getUUID());
         ElementsTeams.LOGGER.info("[Teams] {} created team {}.", player.getGameProfile().getName(), t.name);
+        Webhook.post("created", "team", t.name, "player", player.getGameProfile().getName());
         return null;
     }
 
@@ -118,6 +123,7 @@ public final class TeamService {
         long now = System.currentTimeMillis();
         int i = 0;
         for (var e : members.entrySet()) t.members.put(e.getKey(), new Member(e.getValue(), now + i++));
+        t.dataVersion = 2;
         TeamStore.put(t);
         for (UUID m : members.keySet()) TagDisplay.refresh(m);
         return t;
@@ -138,6 +144,7 @@ public final class TeamService {
         if (t == null) return "error.not_in_team";
         if (!t.can(from.getUUID(), TeamPerm.INVITE)) return "error.no_rank_permission";
         if (TeamStore.of(to.getUUID()) != null) return "error.target_in_team";
+        if (t.blocked.contains(to.getUUID())) return "error.target_blocked";
         if (t.members.size() >= maxMembers(t)) return "error.team_full";
         INVITES.computeIfAbsent(to.getUUID(), k -> new HashMap<>())
                 .put(t.id, System.currentTimeMillis() + Settings.inviteSeconds() * 1000L);
@@ -164,14 +171,153 @@ public final class TeamService {
 
     public static String join(ServerPlayer player, Team t) {
         if (TeamStore.of(player.getUUID()) != null) return "error.already_in_team";
+        if (t.blocked.contains(player.getUUID())) return "error.blocked";
         boolean open = t.open && Features.on(Features.TEAMS, Features.OPEN_JOIN);
-        if (!open && !invited(player.getUUID(), t)) return "error.not_invited";
+        if (!open && !invited(player.getUUID(), t)) return requestsOn() ? "error.not_invited_request" : "error.not_invited";
         if (t.members.size() >= maxMembers(t)) return "error.team_full";
-        t.members.put(player.getUUID(), new Member(t.lowest().id, System.currentTimeMillis()));
-        TeamStore.link(player.getUUID(), t);
-        INVITES.remove(player.getUUID());
-        TagDisplay.refresh(player.getUUID());
-        tell(t, "team.joined", "player", player.getGameProfile().getName());
+        addMember(t, player.getUUID());
+        return null;
+    }
+
+    /** Puts a player in the team at the lowest rank and tells everyone. */
+    private static void addMember(Team t, UUID player) {
+        Member m = new Member(t.lowest().id, System.currentTimeMillis());
+        m.lastSeen = m.joined;
+        t.members.put(player, m);
+        TeamStore.link(player, t);
+        INVITES.remove(player);
+        clearRequests(player);
+        TagDisplay.refresh(player);
+        String name = nameOf(player);
+        tell(t, "team.joined", "player", name);
+        Webhook.post("joined", "team", t.name, "player", name);
+        ServerPlayer p = online(player);
+        if (p != null) {
+            showMotd(p, t);
+            com.tac5studios.elementsteams.hooks.QuestHook.joined(p);
+        }
+    }
+
+    // ---------- join requests ----------
+
+    public static boolean requestsOn() {
+        return Features.on(Features.TEAMS, Features.REQUESTS);
+    }
+
+    /** Ask to join an invite-only team. Officers who can invite are told; they accept or deny. */
+    public static String request(ServerPlayer player, Team t) {
+        if (!requestsOn()) return "error.feature_off";
+        if (TeamStore.of(player.getUUID()) != null) return "error.already_in_team";
+        if (t.blocked.contains(player.getUUID())) return "error.blocked";
+        if (t.open && Features.on(Features.OPEN_JOIN)) return join(player, t);
+        if (t.members.size() >= maxMembers(t)) return "error.team_full";
+        expireRequests(t);
+        if (t.requests.containsKey(player.getUUID())) return "error.already_requested";
+        t.requests.put(player.getUUID(), System.currentTimeMillis());
+        TeamStore.markDirty();
+        String name = player.getGameProfile().getName();
+        Component line = Msg.text("request.received", "player", name).append(" ")
+                .append(Msg.button("request.accept_button", "request.accept_hover", "/team requests accept " + name, "player", name)).append(" ")
+                .append(Msg.button("request.deny_button", "request.deny_hover", "/team requests deny " + name, "player", name));
+        for (UUID m : t.members.keySet()) {
+            ServerPlayer p = online(m);
+            if (p != null && t.can(m, TeamPerm.INVITE)) p.sendSystemMessage(line);
+        }
+        return null;
+    }
+
+    /** Requests still open (old ones are dropped). */
+    public static java.util.List<UUID> requests(Team t) {
+        expireRequests(t);
+        return new ArrayList<>(t.requests.keySet());
+    }
+
+    private static void expireRequests(Team t) {
+        long cut = System.currentTimeMillis() - Settings.requestHours() * 3_600_000L;
+        if (t.requests.values().removeIf(at -> at < cut)) TeamStore.markDirty();
+    }
+
+    /** A player who joined or made a team has no open requests anywhere any more. */
+    private static void clearRequests(UUID player) {
+        for (Team o : TeamStore.all()) if (o.requests.remove(player) != null) TeamStore.markDirty();
+    }
+
+    public static String answerRequest(UUID actor, UUID target, boolean accept) {
+        Team t = TeamStore.of(actor);
+        if (t == null) return "error.not_in_team";
+        if (!t.can(actor, TeamPerm.INVITE)) return "error.no_rank_permission";
+        expireRequests(t);
+        if (t.requests.remove(target) == null) return "error.no_request";
+        TeamStore.markDirty();
+        String name = nameOf(target);
+        ServerPlayer p = online(target);
+        if (!accept) {
+            tellAllowed(t, TeamPerm.INVITE, "request.denied", "player", name);
+            if (p != null) Msg.send(p, "request.you_were_denied", "team", t.name);
+            return null;
+        }
+        if (TeamStore.of(target) != null) return "error.target_in_team";
+        if (t.members.size() >= maxMembers(t)) return "error.team_full";
+        addMember(t, target);
+        return null;
+    }
+
+    // ---------- blocklist ----------
+
+    public static String block(UUID actor, UUID target, boolean block) {
+        Team t = TeamStore.of(actor);
+        if (t == null) return "error.not_in_team";
+        if (!requestsOn()) return "error.feature_off";
+        if (!t.can(actor, TeamPerm.BLOCKLIST)) return "error.no_rank_permission";
+        if (target == null) return "error.no_such_player";
+        if (block) {
+            if (t.members.containsKey(target)) return "error.block_member";
+            if (t.blocked.size() >= Settings.maxBlocked()) return "error.blocklist_full";
+            if (!t.blocked.add(target)) return "error.already_blocked";
+            t.requests.remove(target);
+            Map<UUID, Long> inv = INVITES.get(target);
+            if (inv != null) inv.remove(t.id);
+        } else if (!t.blocked.remove(target)) {
+            return "error.not_blocked";
+        }
+        TeamStore.markDirty();
+        tellAllowed(t, TeamPerm.BLOCKLIST, block ? "block.blocked" : "block.unblocked", "player", nameOf(target), "by", nameOf(actor));
+        return null;
+    }
+
+    // ---------- message of the day and notes ----------
+
+    public static String setMotd(UUID actor, String text) {
+        Team t = TeamStore.of(actor);
+        if (t == null) return "error.not_in_team";
+        if (!Features.on(Features.TEAMS, Features.MOTD)) return "error.feature_off";
+        if (!t.can(actor, TeamPerm.SET_MOTD)) return "error.no_rank_permission";
+        String m = text == null ? "" : text.trim();
+        if (m.length() > Settings.motdMax()) return "error.motd_length";
+        t.motd = m;
+        TeamStore.markDirty();
+        if (m.isEmpty()) tell(t, "motd.cleared", "player", nameOf(actor));
+        else for (UUID u : t.members.keySet()) showMotd(online(u), t);
+        return null;
+    }
+
+    /** Shows the message of the day to one member (nothing when there's none). */
+    public static void showMotd(ServerPlayer p, Team t) {
+        if (p == null || t == null || t.motd == null || t.motd.isEmpty() || !Features.on(Features.TEAMS, Features.MOTD)) return;
+        p.sendSystemMessage(Msg.text("motd.show", "team", t.name, "tag", t.coloredTag()).append(com.tac5studios.elementsteams.util.Text.color(t.motd)));
+    }
+
+    public static String setNote(UUID actor, UUID target, String text) {
+        Team t = TeamStore.of(actor);
+        if (t == null) return "error.not_in_team";
+        if (!Features.on(Features.TEAMS, Features.MEMBER_NOTES)) return "error.feature_off";
+        if (!t.can(actor, TeamPerm.MEMBER_NOTES)) return "error.no_rank_permission";
+        Member m = t.members.get(target);
+        if (m == null) return "error.not_member";
+        String n = text == null ? "" : text.trim();
+        if (n.length() > Settings.noteMax()) return "error.note_length";
+        m.note = n;
+        TeamStore.markDirty();
         return null;
     }
 
@@ -186,6 +332,7 @@ public final class TeamService {
             return null;
         }
         tell(t, "team.left", "player", name);
+        Webhook.post("left", "team", t.name, "player", name);
         return null;
     }
 
@@ -199,6 +346,7 @@ public final class TeamService {
         String name = nameOf(target);
         removeMember(t, target);
         tell(t, "team.kicked", "player", name);
+        Webhook.post("left", "team", t.name, "player", name);
         ServerPlayer p = online(target);
         if (p != null) Msg.send(p, "team.you_were_kicked", "team", t.name);
         return null;
@@ -271,8 +419,14 @@ public final class TeamService {
 
     // ---------- disband ----------
 
-    /** Disbands a team: bank refunds, other mods told (Claims removes team claims), then it's gone. */
+    /** Disbands a team: bank refunds, chest to the leader, other mods told (Claims removes team claims), then it's gone. */
     public static void disband(Team t, UUID by, String why) {
+        disband(t, by, why, "disbanded");
+    }
+
+    /** @param event the Discord webhook event: "disbanded" or "auto_disbanded" */
+    public static void disband(Team t, UUID by, String why, String event) {
+        UUID chestTo = t.leader() != null ? t.leader() : by;
         List<UUID> members = new ArrayList<>(t.members.keySet());
         if (by != null && !members.contains(by)) members.add(by); // the last member who just left still gets their share
         tell(t, "team.disbanded", "team", t.name);
@@ -281,11 +435,13 @@ public final class TeamService {
             if (p != null) Msg.send(p, "team.disbanded", "team", t.name);
         }
         Bank.onDisband(t, members);
+        com.tac5studios.elementsteams.chest.TeamChest.onDisband(t, chestTo);
         for (UUID m : t.members.keySet()) TeamChat.clear(m);
         TeamStore.remove(t);
         for (UUID m : members) TagDisplay.refresh(m);
         TeamsAPI.fireDisband(t.id);
         ElementsTeams.LOGGER.info("[Teams] Team {} disbanded ({}).", t.name, why);
+        Webhook.post(event, "team", t.name, "days", Settings.disbandDays());
     }
 
     // ---------- settings ----------
@@ -337,6 +493,7 @@ public final class TeamService {
             TeamStore.markDirty();
             tell(t, "ally.now_allies", "team", other.name);
             tell(other, "ally.now_allies", "team", t.name);
+            Webhook.post("allied", "team", t.name, "other", other.name);
             return null;
         }
         other.allyRequests.add(t.id);
@@ -356,6 +513,7 @@ public final class TeamService {
         TeamStore.markDirty();
         tell(t, "ally.ended", "team", other.name);
         tell(other, "ally.ended", "team", t.name);
+        Webhook.post("unallied", "team", t.name, "other", other.name);
         return null;
     }
 

@@ -1,5 +1,6 @@
 package com.tac5studios.elementsteams.menu;
 
+import com.tac5studios.elementsteams.config.Features;
 import com.tac5studios.elementsteams.messages.Msg;
 import com.tac5studios.elementsteams.team.Team;
 import com.tac5studios.elementsteams.team.TeamPerm;
@@ -55,9 +56,17 @@ final class MembersMenu extends PagedMenu<UUID> {
         lore.add(Msg.menu("menu.member_rank", "rank", t.rankName(m)));
         lore.add(Msg.menu(online ? "menu.member_online" : "menu.member_offline"));
         lore.add(Msg.menu("menu.member_joined", "date", new SimpleDateFormat("yyyy-MM-dd").format(new Date(t.members.get(m).joined))));
-        boolean canManage = !m.equals(viewer.getUUID()) && t.level(m) > t.level(viewer.getUUID())
+        if (!online && t.members.get(m).lastSeen > 0) {
+            lore.add(Msg.menu("menu.member_seen", "date", new SimpleDateFormat("yyyy-MM-dd").format(new Date(t.members.get(m).lastSeen))));
+        }
+        String note = t.members.get(m).note;
+        if (Features.on(Features.MEMBER_NOTES) && t.can(viewer.getUUID(), TeamPerm.MEMBER_NOTES) && note != null && !note.isEmpty()) {
+            lore.add(Msg.menu("menu.member_note", "note", note));
+        }
+        boolean notes = Features.on(Features.MEMBER_NOTES) && t.can(viewer.getUUID(), TeamPerm.MEMBER_NOTES);
+        boolean canManage = !m.equals(viewer.getUUID()) && ((t.level(m) > t.level(viewer.getUUID())
                 && (t.can(viewer.getUUID(), TeamPerm.KICK) || t.can(viewer.getUUID(), TeamPerm.PROMOTE)
-                || viewer.getUUID().equals(t.leader()));
+                || viewer.getUUID().equals(t.leader()))) || notes);
         if (canManage) lore.add(Msg.menu("menu.click_manage"));
         set(slot, Button.of(TeamMenu.head(m, Msg.menu("menu.member_name", "player", TeamService.nameOf(m)), lore),
                 (p, c) -> {
@@ -80,6 +89,11 @@ final class MembersMenu extends PagedMenu<UUID> {
                         q.server.getCommands().performPrefixedCommand(q.createCommandSourceStack(), "team invite " + to.getGameProfile().getName());
                         open(q);
                     }, this::open)));
+        }
+        if (t != null && TeamService.requestsOn() && t.can(viewer.getUUID(), TeamPerm.INVITE)) {
+            int n = TeamService.requests(t).size();
+            navButton(2, Button.of(Icons.named(n > 0 ? Items.BELL : Items.CLOCK, Msg.menu("menu.requests"), List.of(Msg.menu("menu.requests_lore", "count", n))),
+                    (p, c) -> new RequestsMenu(teamId).open(p)));
         }
     }
 }
